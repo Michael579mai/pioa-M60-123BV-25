@@ -1,3 +1,7 @@
+import csv
+import json
+from pathlib import Path
+
 type StudentRecord = tuple[int, str, str, int, str]
 
 class StudentDB:
@@ -121,3 +125,93 @@ class StudentDB:
         if not deleted:
             raise ValueError("Нет записей, соответствующих фильтру.")
         return deleted
+
+
+class StudentDBJSON(StudentDB):
+    def __init__(self, filename: str = "students.json") -> None:
+        super().__init__()
+        self._filepath = Path(filename)
+        self._load_from_file()
+
+    def _load_from_file(self) -> None:
+        if self._filepath.exists():
+            try:
+                with open(self._filepath, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+
+                self._students.clear()
+
+                for record in data.get("students", []):
+                    student: StudentRecord = (
+                        record[0],
+                        record[1],
+                        record[2],
+                        record[3],
+                        record[4],
+                    )
+                    self._students.append(student)
+
+            except (json.JSONDecodeError, KeyError, IndexError) as e:
+                print(f"Ошибка при чтении JSON файла: {e}")
+                print("Начинаем с пустой базы данных.")
+                self._students = []
+
+    def _save_if_needed(self) -> None:
+        data = {
+            "students": [
+                list(student)
+                for student in self._students
+            ]
+        }
+
+        self._filepath.parent.mkdir(parents=True, exist_ok=True)
+
+        with open(self._filepath, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+class StudentDBCSV(StudentDB):
+    def __init__(self, filename: str = "students.csv") -> None:
+        super().__init__()
+        self._filepath = Path(filename)
+        self._load_from_file()
+
+    def _load_from_file(self) -> None:
+        if self._filepath.exists():
+            try:
+                with open(self._filepath, 'r', encoding='utf-8', newline='') as f:
+                    reader = csv.reader(f)
+
+                    header = next(reader, None)
+                    if header is None:
+                        print("CSV файл пуст. Начинаем с пустой базы данных.")
+                        return
+
+                    self._students.clear()
+
+                    for row in reader:
+                        if len(row) >= 5:
+                            student: StudentRecord = (
+                                int(row[0]),
+                                row[1].strip(),
+                                row[2].strip(),
+                                int(row[3]),
+                                row[4].strip(),
+                            )
+                            self._students.append(student)
+
+            except (ValueError, csv.Error) as e:
+                print(f"Ошибка при чтении CSV файла: {e}")
+                print("Начинаем с пустой базы данных.")
+                self._students = []
+
+    def _save_if_needed(self) -> None:
+        self._filepath.parent.mkdir(parents=True, exist_ok=True)
+
+        with open(self._filepath, 'w', encoding='utf-8', newline='') as f:
+            writer = csv.writer(f)
+
+            writer.writerow(['student_id', 'first_name', 'second_name', 'age', 'sex'])
+
+            for student in self._students:
+                writer.writerow(student)
