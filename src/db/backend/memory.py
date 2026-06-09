@@ -98,7 +98,7 @@ class StudentDB:
                sex: str | None = None,
                ) -> list[StudentRecord] | None:
 
-        if not any((student_id, first_name, second_name, age, sex)):
+        if all([col is None for col in (student_id, first_name, second_name, age, sex)]):
             return None
 
         deleted = []
