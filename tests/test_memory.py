@@ -271,9 +271,8 @@ class TestStudentDBCSV(unittest.TestCase):
         self.assertEqual(records[1], (2, "Jane", "Smith", 22, "F"))
 
     def test_load_from_empty_file(self):
-        with open(self.test_file, 'w', encoding='utf-8') as f:
-            pass  # Создаём пустой файл
-
+        open(self.test_file, 'w', encoding='utf-8')
+        # Создаём пустой файл
         db = StudentDBCSV(str(self.test_file))
         self.assertEqual(len(db.select()), 0)
 

@@ -15,6 +15,8 @@ class StudentDB:
             raise ValueError("Поле age не может быть отрицательным.")
         if any(rec[0] == student_id for rec in self._students):
             raise ValueError(f"Запись с id={student_id} уже существует.")
+        if first_name in [None, ''] or second_name in [None, '']:
+            raise ValueError('поля не могут быть пустыми')
 
         new_rec: StudentRecord = (
             student_id,
@@ -159,9 +161,8 @@ class StudentDBJSON(StudentDB):
     def _save_if_needed(self) -> None:
         data = {
             "students": [
-                list(student)
-                for student in self._students
-            ]
+                list(student) for student in self._students]
+
         }
 
         self._filepath.parent.mkdir(parents=True, exist_ok=True)
@@ -169,8 +170,24 @@ class StudentDBJSON(StudentDB):
         with open(self._filepath, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
+    def add(self, *ar, **kw):
+        data = super().add(*ar, **kw)
+        self._save_if_needed()
+        return data
 
-class StudentDBCSV(StudentDB):
+    def update(self, *ar, **kw):
+        data = super().update(*ar, **kw)
+        self._save_if_needed()
+        return data
+
+    def delete(self, *ar, **kw):
+        data = super().delete(*ar, **kw)
+        self._save_if_needed()
+        return data
+
+
+
+class StudentDBCSV(StudentDBJSON):
     def __init__(self, filename: str = "students.csv") -> None:
         super().__init__()
         self._filepath = Path(filename)
