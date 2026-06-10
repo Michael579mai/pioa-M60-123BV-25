@@ -1,8 +1,8 @@
-from src.db.tui import run
+from src.db.tui import Tui
 
 
 def main():
-    run()
+    Tui().run()
 
 
 if __name__ == "__main__":
