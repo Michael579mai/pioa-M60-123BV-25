@@ -15,7 +15,7 @@ class StudentDB:
             raise ValueError("Поле age не может быть отрицательным.")
         if any(rec[0] == student_id for rec in self._students):
             raise ValueError(f"Запись с id={student_id} уже существует.")
-        if first_name in [None, ''] or second_name in [None, '']:
+        if first_name.strip() in [None, ''] or second_name.strip() in [None, '']:
             raise ValueError('поля не могут быть пустыми')
 
         new_rec: StudentRecord = (
@@ -153,10 +153,12 @@ class StudentDBJSON(StudentDB):
                     )
                     self._students.append(student)
 
-            except (json.JSONDecodeError, KeyError, IndexError) as e:
-                print(f"Ошибка при чтении JSON файла: {e}")
-                print("Начинаем с пустой базы данных.")
+            except (json.JSONDecodeError, FileNotFoundError) as e:
                 self._students = []
+                raise Exception(f"Ошибка при чтении JSON файла: {e}\nНачинаем с пустой базы данных.")
+            except (TypeError, ValueError, IndexError) as e:
+                self._students = []
+                raise Exception(f"Ошибка при разборе данных: {e}\nНачинаем с пустой базы данных.")
 
     def _save_if_needed(self) -> None:
         data = {
@@ -187,7 +189,7 @@ class StudentDBJSON(StudentDB):
 
 
 
-class StudentDBCSV(StudentDBJSON):
+class StudentDBCSV(StudentDB):
     def __init__(self, filename: str = "students.csv") -> None:
         super().__init__()
         self._filepath = Path(filename)
@@ -232,3 +234,19 @@ class StudentDBCSV(StudentDBJSON):
 
             for student in self._students:
                 writer.writerow(student)
+
+    def add(self, *ar, **kw):
+        data = super().add(*ar, **kw)
+        self._save_if_needed()
+        return data
+
+    def update(self, *ar, **kw):
+        data = super().update(*ar, **kw)
+        self._save_if_needed()
+        return data
+
+    def delete(self, *ar, **kw):
+        data = super().delete(*ar, **kw)
+        self._save_if_needed()
+        return data
+

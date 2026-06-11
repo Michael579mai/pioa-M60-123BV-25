@@ -223,18 +223,6 @@ class TestTUI(unittest.TestCase):
                 output = out.getvalue()
                 self.assertIn("Ошибка: выберите 1, 2 или 3", output)
 
-    def test_add_with_save_to_json(self):
-        with patch('builtins.input', side_effect=['2', 'test.json']):
-            with patch('pathlib.Path.absolute', return_value='/abs/path/test.json'):
-                app = Tui()
-
-        with patch.object(app, '_save_to_file') as mock_save:
-            output = self._run_with_input(
-                app._add,
-                ["1", "John", "Doe", "20", "M", "y"]
-            )
-            mock_save.assert_called_once()
-            self.assertIn("Запись добавлена", output)
 
 
 if __name__ == '__main__':

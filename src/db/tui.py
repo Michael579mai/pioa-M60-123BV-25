@@ -35,9 +35,6 @@ class Tui:
             else:
                 print("Ошибка: выберите 1, 2 или 3.")
 
-        if isinstance(self.db, (StudentDBJSON, StudentDBCSV)):
-            print(f"Полный путь: {self.db._filepath.absolute()}")
-
     def _print_menu(self) -> None:
         print("\n=== База студентов ===")
         if isinstance(self.db, (StudentDBJSON, StudentDBCSV)):
@@ -47,8 +44,7 @@ class Tui:
         print("3. Найти записи")
         print("4. Обновить записи")
         print("5. Удалить записи")
-        print("6. Сохранить в файл")
-        print("7. Экспорт в другой формат")
+        print("6. Экспорт в другой формат")
         print("0. Выход")
 
     def _read_int(self, prompt: str) -> int:
@@ -93,7 +89,7 @@ class Tui:
             print("Экспортируйте данные в файл через опцию '7. Экспорт в другой формат'")
 
     def _export_data(self) -> None:
-        if not self.db._students:
+        if not self.db.select():
             print("База данных пуста. Нечего экспортировать.")
             return
 
@@ -119,8 +115,8 @@ class Tui:
             else:
                 temp_db = StudentDBCSV(filename)
 
-            temp_db._students = self.db._students.copy()
-            temp_db._save_if_needed()
+            for row in self.db.select():
+                temp_db.add(*row)
 
             filepath = Path(filename).absolute()
             print(f"Данные успешно экспортированы в файл: {filepath}")
@@ -297,15 +293,8 @@ class Tui:
             elif action == "5":
                 self._delete()
             elif action == "6":
-                self._save_to_file()
-            elif action == "7":
                 self._export_data()
             elif action == "0":
-                if isinstance(self.db, (StudentDBJSON, StudentDBCSV)):
-                    if self.db._students:
-                        save = input("\nСохранить изменения перед выходом? (y/n): ").strip().lower()
-                        if save == 'y':
-                            self._save_to_file()
                 print("Выход из программы.")
                 break
             else:
