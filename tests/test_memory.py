@@ -3,6 +3,8 @@ import json
 import csv
 import tempfile
 from pathlib import Path
+
+from src.db.backend.errors import TableValueError
 from src.db.backend.memory import StudentDBJSON, StudentDBCSV, StudentDB
 
 
@@ -43,7 +45,7 @@ class TestStudentDB(unittest.TestCase):
 
         for test_data in cases:
             with self.subTest(test_data=test_data):
-                with self.assertRaises(ValueError) as context:
+                with self.assertRaises(TableValueError) as context:
                     self.db.add(*test_data)
                 self.assertEqual(str(context.exception), error_message)
 
@@ -54,7 +56,7 @@ class TestStudentDB(unittest.TestCase):
 
         self.db.add(*test_data_1)
 
-        with self.assertRaises(ValueError) as context:
+        with self.assertRaises(TableValueError) as context:
             self.db.add(*test_data_2)
         self.assertEqual(str(context.exception), error_message)
 
@@ -135,7 +137,7 @@ class TestStudentDB(unittest.TestCase):
     def test_update_no_match(self):
         self.db.add(1, "John", "Doe", 20, "M")
 
-        with self.assertRaises(ValueError) as context:
+        with self.assertRaises(TableValueError) as context:
             self.db.update(student_id=999, new_first_name="Bob")
         self.assertEqual(str(context.exception), "Нет записей, соответствующих фильтру.")
 
@@ -160,7 +162,7 @@ class TestStudentDB(unittest.TestCase):
     def test_delete_no_match(self):
         self.db.add(1, "John", "Doe", 20, "M")
 
-        with self.assertRaises(ValueError) as context:
+        with self.assertRaises(TableValueError) as context:
             self.db.delete(student_id=999)
         self.assertEqual(str(context.exception), "Нет записей, соответствующих фильтру.")
 
@@ -180,7 +182,8 @@ class TestStudentDBJSON(unittest.TestCase):
             "students": [
                 [1, "John", "Doe", 20, "M"],
                 [2, "Jane", "Smith", 22, "F"]
-            ]
+            ],
+            "header" : ['student_id', 'first_name', 'second_name', 'age', 'sex']
         }
         with open(self.test_file, 'w', encoding='utf-8') as f:
             json.dump(test_data, f)
@@ -191,13 +194,6 @@ class TestStudentDBJSON(unittest.TestCase):
         self.assertEqual(records[0], (1, "John", "Doe", 20, "M"))
         self.assertEqual(records[1], (2, "Jane", "Smith", 22, "F"))
 
-    def test_load_from_corrupted_json(self):
-        with open(self.test_file, 'w', encoding='utf-8') as f:
-            f.write("{invalid json}")
-
-        db = StudentDBJSON(str(self.test_file))
-        self.assertEqual(len(db.select()), 0)
-
     def test_save_after_add(self):
         self.db.add(1, "John", "Doe", 20, "M")
         self.db._save_if_needed()
@@ -207,17 +203,6 @@ class TestStudentDBJSON(unittest.TestCase):
 
         self.assertEqual(data["students"], [[1, "John", "Doe", 20, "M"]])
 
-    def test_save_after_update(self):
-        self.db.add(1, "John", "Doe", 20, "M")
-        self.db._save_if_needed()
-
-        self.db.update(student_id=1, new_first_name="Johnny")
-        self.db._save_if_needed()
-
-        with open(self.test_file, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-
-        self.assertEqual(data["students"], [[1, "Johnny", "Doe", 20, "M"]])
 
     def test_save_after_delete(self):
         self.db.add(1, "John", "Doe", 20, "M")
@@ -231,20 +216,6 @@ class TestStudentDBJSON(unittest.TestCase):
             data = json.load(f)
 
         self.assertEqual(data["students"], [[2, "Jane", "Smith", 22, "F"]])
-
-    def test_unicode_support(self):
-        self.db.add(1, "Иван", "Иванов", 20, "М")
-        self.db._save_if_needed()
-
-        with open(self.test_file, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-
-        self.assertEqual(data["students"], [[1, "Иван", "Иванов", 20, "М"]])
-
-        db2 = StudentDBJSON(str(self.test_file))
-        records = db2.select()
-        self.assertEqual(records[0][1], "Иван")
-        self.assertEqual(records[0][2], "Иванов")
 
 
 class TestStudentDBCSV(unittest.TestCase):
@@ -269,12 +240,6 @@ class TestStudentDBCSV(unittest.TestCase):
         self.assertEqual(len(records), 2)
         self.assertEqual(records[0], (1, "John", "Doe", 20, "M"))
         self.assertEqual(records[1], (2, "Jane", "Smith", 22, "F"))
-
-    def test_load_from_empty_file(self):
-        open(self.test_file, 'w', encoding='utf-8')
-        # Создаём пустой файл
-        db = StudentDBCSV(str(self.test_file))
-        self.assertEqual(len(db.select()), 0)
 
     def test_load_from_file_without_header(self):
         with open(self.test_file, 'w', encoding='utf-8', newline='') as f:

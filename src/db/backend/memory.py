@@ -2,6 +2,9 @@ import csv
 import json
 from pathlib import Path
 
+from src.db.backend.errors import TableValueError, TableFilterError, TableIncorrectJsonError, TableFileError, \
+    TableIncorrectCSVError
+
 type StudentRecord = tuple[int, str, str, int, str]
 
 class StudentDB:
@@ -12,11 +15,12 @@ class StudentDB:
     def add(self, student_id: int, first_name: str, second_name: str,
             age: int, sex: str) -> StudentRecord:
         if age < 0:
-            raise ValueError("Поле age не может быть отрицательным.")
+            raise TableValueError("Поле age не может быть отрицательным.")
         if any(rec[0] == student_id for rec in self._students):
-            raise ValueError(f"Запись с id={student_id} уже существует.")
-        if first_name.strip() in [None, ''] or second_name.strip() in [None, '']:
-            raise ValueError('поля не могут быть пустыми')
+            raise TableValueError(f"Запись с id={student_id} уже существует.")
+        if (first_name is None or second_name is None
+                or first_name.strip() == "" or second_name.strip() == ""):
+            raise TableValueError('поля не могут быть пустыми')
 
         new_rec: StudentRecord = (
             student_id,
@@ -78,6 +82,9 @@ class StudentDB:
             if sex is not None and rec[4] != sex:
                 continue
 
+
+            if new_age <= 0:
+                raise TableValueError('Возраст не может быть отрицательным')
             new_rec = (
                 rec[0],
                 new_first_name if new_first_name is not None else rec[1],
@@ -89,7 +96,7 @@ class StudentDB:
             updated.append(new_rec)
 
         if not updated:
-            raise ValueError("Нет записей, соответствующих фильтру.")
+            raise TableValueError("Нет записей, соответствующих фильтру.")
         return updated
 
     def delete(self,
@@ -125,7 +132,7 @@ class StudentDB:
 
             deleted.append(self._students.pop(i))
         if not deleted:
-            raise ValueError("Нет записей, соответствующих фильтру.")
+            raise TableValueError("Нет записей, соответствующих фильтру.")
         return deleted
 
 
@@ -142,6 +149,10 @@ class StudentDBJSON(StudentDB):
                     data = json.load(f)
 
                 self._students.clear()
+                if data == {}:
+                    raise TableIncorrectJsonError('Файл пуст')
+                if data['header'] != ['student_id', 'first_name', 'second_name', 'age', 'sex']:
+                    raise TableIncorrectJsonError('Неверный заголовок таблицы')
 
                 for record in data.get("students", []):
                     student: StudentRecord = (
@@ -154,16 +165,15 @@ class StudentDBJSON(StudentDB):
                     self._students.append(student)
 
             except (json.JSONDecodeError, FileNotFoundError) as e:
-                self._students = []
-                raise Exception(f"Ошибка при чтении JSON файла: {e}\nНачинаем с пустой базы данных.")
+                raise TableFileError(f"Ошибка при чтении JSON файла: {e}")
             except (TypeError, ValueError, IndexError) as e:
-                self._students = []
-                raise Exception(f"Ошибка при разборе данных: {e}\nНачинаем с пустой базы данных.")
+                raise TableIncorrectJsonError(f"Ошибка при разборе данных: {e}")
 
     def _save_if_needed(self) -> None:
         data = {
             "students": [
-                list(student) for student in self._students]
+                list(student) for student in self._students],
+            "header" : ['student_id', 'first_name', 'second_name', 'age', 'sex']
 
         }
 
@@ -172,18 +182,18 @@ class StudentDBJSON(StudentDB):
         with open(self._filepath, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
-    def add(self, *ar, **kw):
-        data = super().add(*ar, **kw)
+    def add(self, *args, **kwargs):
+        data = super().add(*args, **kwargs)
         self._save_if_needed()
         return data
 
-    def update(self, *ar, **kw):
-        data = super().update(*ar, **kw)
+    def update(self, *args, **kwargs):
+        data = super().update(*args, **kwargs)
         self._save_if_needed()
         return data
 
-    def delete(self, *ar, **kw):
-        data = super().delete(*ar, **kw)
+    def delete(self, *args, **kwargs):
+        data = super().delete(*args, **kwargs)
         self._save_if_needed()
         return data
 
@@ -203,8 +213,7 @@ class StudentDBCSV(StudentDB):
 
                     header = next(reader, None)
                     if header is None:
-                        print("CSV файл пуст. Начинаем с пустой базы данных.")
-                        return
+                        raise TableIncorrectCSVError("CSV файл пуст")
 
                     self._students.clear()
 
@@ -220,9 +229,7 @@ class StudentDBCSV(StudentDB):
                             self._students.append(student)
 
             except (ValueError, csv.Error) as e:
-                print(f"Ошибка при чтении CSV файла: {e}")
-                print("Начинаем с пустой базы данных.")
-                self._students = []
+                TableIncorrectCSVError(f"Ошибка при чтении CSV файла: {e}")
 
     def _save_if_needed(self) -> None:
         self._filepath.parent.mkdir(parents=True, exist_ok=True)
@@ -235,18 +242,18 @@ class StudentDBCSV(StudentDB):
             for student in self._students:
                 writer.writerow(student)
 
-    def add(self, *ar, **kw):
-        data = super().add(*ar, **kw)
+    def add(self, *args, **kwargs):
+        data = super().add(*args, **kwargs)
         self._save_if_needed()
         return data
 
-    def update(self, *ar, **kw):
-        data = super().update(*ar, **kw)
+    def update(self, *args, **kwargs):
+        data = super().update(*args, **kwargs)
         self._save_if_needed()
         return data
 
-    def delete(self, *ar, **kw):
-        data = super().delete(*ar, **kw)
+    def delete(self, *args, **kwargs):
+        data = super().delete(*args, **kwargs)
         self._save_if_needed()
         return data
 

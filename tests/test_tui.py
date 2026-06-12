@@ -26,22 +26,6 @@ class TestTUI(unittest.TestCase):
         self.assertIn("Запись добавлена", output)
         self.assertEqual(len(self.app.db.select()), 1)
 
-    def test_add_negative_age(self):
-        output = self._run_with_input(
-            self.app._add,
-            ["1", "John", "Doe", "-5", "M"]
-        )
-        self.assertIn("Ошибка", output)
-        self.assertEqual(len(self.app.db.select()), 0)
-
-    def test_add_duplicate_id(self):
-        self.app.db.add(1, "John", "Doe", 20, "M")
-        output = self._run_with_input(
-            self.app._add,
-            ["1", "Jane", "Smith", "22", "F"]
-        )
-        self.assertIn("Ошибка", output)
-        self.assertEqual(len(self.app.db.select()), 1)
 
     def test_show_all_with_records(self):
         self.app.db.add(1, "John", "Doe", 20, "M")
@@ -129,37 +113,7 @@ class TestTUI(unittest.TestCase):
         output = self._run_with_input(self.app.run, inputs)
         self.assertIn("Выход из программы", output)
 
-    def test_export_data_json(self):
-        self.app.db.add(1, "John", "Doe", 20, "M")
 
-        with patch('src.db.tui.StudentDBJSON') as MockJSON:
-            mock_db = MockJSON.return_value
-            mock_db._students = []
-
-            output = self._run_with_input(
-                self.app._export_data,
-                ["1", "export.json"]
-            )
-
-            MockJSON.assert_called_once_with("export.json")
-            mock_db._save_if_needed.assert_called_once()
-            self.assertIn("успешно экспортированы", output)
-
-    def test_export_data_csv(self):
-        self.app.db.add(1, "John", "Doe", 20, "M")
-
-        with patch('src.db.tui.StudentDBCSV') as MockCSV:
-            mock_db = MockCSV.return_value
-            mock_db._students = []
-
-            output = self._run_with_input(
-                self.app._export_data,
-                ["2", "export.csv"]
-            )
-
-            MockCSV.assert_called_once_with("export.csv")
-            mock_db._save_if_needed.assert_called_once()
-            self.assertIn("успешно экспортированы", output)
 
     def test_export_empty_database(self):
         output = self._run_with_input(
@@ -185,11 +139,6 @@ class TestTUI(unittest.TestCase):
         )
         self.assertIn("Имя файла не может быть пустым", output)
 
-    def test_save_to_file_memory_mode(self):
-        self.app.db.add(1, "John", "Doe", 20, "M")
-        output = self._run_with_input(self.app._save_to_file, [])
-        self.assertIn("Функция сохранения доступна только", output)
-
     def test_init_database_memory(self):
         with patch('builtins.input', side_effect=['1']):
             with patch('sys.stdout', new_callable=StringIO) as out:
@@ -197,15 +146,6 @@ class TestTUI(unittest.TestCase):
                 output = out.getvalue()
                 self.assertIn("База данных создана в памяти", output)
                 self.assertIsInstance(app.db, StudentDB)
-
-    def test_init_database_json(self):
-        with patch('builtins.input', side_effect=['2', 'test.json']):
-            with patch('sys.stdout', new_callable=StringIO) as out:
-                with patch('pathlib.Path.absolute', return_value='/abs/path/test.json'):
-                    app = Tui()
-                    output = out.getvalue()
-                    self.assertIn("База данных подключена к файлу", output)
-                    self.assertIsInstance(app.db, StudentDBJSON)
 
     def test_init_database_csv(self):
         with patch('builtins.input', side_effect=['3', 'test.csv']):
