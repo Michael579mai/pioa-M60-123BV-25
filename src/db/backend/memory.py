@@ -2,12 +2,15 @@ import csv
 import json
 from pathlib import Path
 
-from src.db.backend.errors import TableValueError, TableFilterError, TableIncorrectJsonError, TableFileError, \
-    TableIncorrectCSVError
+from src.db.backend.errors import (
+    TableValueError,
+    TableIncorrectJsonError,
+    TableFileError,
+)
+from src.db.backend.base import BaseStudentDB, StudentRecord
 
-type StudentRecord = tuple[int, str, str, int, str]
 
-class StudentDB:
+class StudentDB(BaseStudentDB):
 
     def __init__(self) -> None:
         self._students: list[StudentRecord] = []
@@ -82,9 +85,10 @@ class StudentDB:
             if sex is not None and rec[4] != sex:
                 continue
 
+            if new_age is not None:
+                if new_age < 0:
+                    raise TableValueError('Возраст не может быть отрицательным')
 
-            if new_age <= 0:
-                raise TableValueError('Возраст не может быть отрицательным')
             new_rec = (
                 rec[0],
                 new_first_name if new_first_name is not None else rec[1],
@@ -135,125 +139,99 @@ class StudentDB:
             raise TableValueError("Нет записей, соответствующих фильтру.")
         return deleted
 
+    def get_header(self):
+        return ['student_id', 'first_name', 'second_name', 'age', 'sex']
 
-class StudentDBJSON(StudentDB):
-    def __init__(self, filename: str = "students.json") -> None:
-        super().__init__()
-        self._filepath = Path(filename)
-        self._load_from_file()
 
-    def _load_from_file(self) -> None:
-        if self._filepath.exists():
-            try:
-                with open(self._filepath, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
+class StudentDBJSON(BaseStudentDB):
+    def __init__(self, path: str):
+        self.table = StudentDB()
+        self.path = Path(path)
 
-                self._students.clear()
-                if data == {}:
-                    raise TableIncorrectJsonError('Файл пуст')
-                if data['header'] != ['student_id', 'first_name', 'second_name', 'age', 'sex']:
-                    raise TableIncorrectJsonError('Неверный заголовок таблицы')
+        self._load()
 
-                for record in data.get("students", []):
-                    student: StudentRecord = (
-                        record[0],
-                        record[1],
-                        record[2],
-                        record[3],
-                        record[4],
-                    )
-                    self._students.append(student)
+    def _save(self):
+        try:
+            data = {
+                "header": self.table.get_header(),
+                "data": self.table.select()
+            }
 
-            except (json.JSONDecodeError, FileNotFoundError) as e:
-                raise TableFileError(f"Ошибка при чтении JSON файла: {e}")
-            except (TypeError, ValueError, IndexError) as e:
-                raise TableIncorrectJsonError(f"Ошибка при разборе данных: {e}")
+            with open(self.path, 'w', encoding='utf-8') as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
 
-    def _save_if_needed(self) -> None:
-        data = {
-            "students": [
-                list(student) for student in self._students],
-            "header" : ['student_id', 'first_name', 'second_name', 'age', 'sex']
+        except (IOError, OSError) as e:
+            raise TableFileError(f"Ошибка при сохранении файла {self.path}: {e}")
+        except Exception as e:
+            raise TableFileError(f"Непредвиденная ошибка при сохранении: {e}")
 
-        }
+    def _load(self):
+        try:
+            if not self.path.exists():
+                self._save()
+                return
 
-        self._filepath.parent.mkdir(parents=True, exist_ok=True)
+            if self.path.stat().st_size == 0:
+                self._save()
+                return
 
-        with open(self._filepath, 'w', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-
-    def add(self, *args, **kwargs):
-        data = super().add(*args, **kwargs)
-        self._save_if_needed()
-        return data
-
-    def update(self, *args, **kwargs):
-        data = super().update(*args, **kwargs)
-        self._save_if_needed()
-        return data
-
-    def delete(self, *args, **kwargs):
-        data = super().delete(*args, **kwargs)
-        self._save_if_needed()
-        return data
+            with open(self.path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
 
 
 
-class StudentDBCSV(StudentDB):
-    def __init__(self, filename: str = "students.csv") -> None:
-        super().__init__()
-        self._filepath = Path(filename)
-        self._load_from_file()
+            if not isinstance(data, dict) or "header" not in data or "data" not in data:
+                raise TableIncorrectJsonError("Некорректная структура JSON файла")
 
-    def _load_from_file(self) -> None:
-        if self._filepath.exists():
-            try:
-                with open(self._filepath, 'r', encoding='utf-8', newline='') as f:
-                    reader = csv.reader(f)
+            expected_header = self.table.get_header()
+            if data["header"] != expected_header:
+                raise TableIncorrectJsonError(
+                    f"Несоответствие заголовков. Ожидался: {expected_header}, получен: {data['header']}"
+                )
 
-                    header = next(reader, None)
-                    if header is None:
-                        raise TableIncorrectCSVError("CSV файл пуст")
+            for i, record in enumerate(data["data"]):
+                student_id, first_name, second_name, age, sex = record
 
-                    self._students.clear()
+                if not isinstance(student_id, int):
+                    raise TableIncorrectJsonError(f"Запись {i}: student_id должен быть целым числом")
+                if not isinstance(first_name, str) or not first_name:
+                    raise TableIncorrectJsonError(f"Запись {i}: first_name не может быть пустым")
+                if not isinstance(second_name, str) or not second_name:
+                    raise TableIncorrectJsonError(f"Запись {i}: second_name не может быть пустым")
+                if not isinstance(age, int):
+                    raise TableIncorrectJsonError(f"Запись {i}: age должен быть целым числом")
+                if age < 0:
+                    raise TableIncorrectJsonError(f"Запись {i}: age не может быть отрицательным")
+                if not isinstance(sex, int) or not sex:
+                    raise TableIncorrectJsonError(f"Запись {i}: sex не может быть пустым")
 
-                    for row in reader:
-                        if len(row) >= 5:
-                            student: StudentRecord = (
-                                int(row[0]),
-                                row[1].strip(),
-                                row[2].strip(),
-                                int(row[3]),
-                                row[4].strip(),
-                            )
-                            self._students.append(student)
+            for record in data["data"]:
+                self.table.add(*record)
 
-            except (ValueError, csv.Error) as e:
-                TableIncorrectCSVError(f"Ошибка при чтении CSV файла: {e}")
-
-    def _save_if_needed(self) -> None:
-        self._filepath.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(self._filepath, 'w', encoding='utf-8', newline='') as f:
-            writer = csv.writer(f)
-
-            writer.writerow(['student_id', 'first_name', 'second_name', 'age', 'sex'])
-
-            for student in self._students:
-                writer.writerow(student)
+        except json.JSONDecodeError as e:
+            raise TableIncorrectJsonError(f"Ошибка парсинга JSON файла: {e}")
+        except (IOError, OSError) as e:
+            raise TableFileError(f"Ошибка при чтении файла {self.path}: {e}")
+        except Exception as e:
+            raise TableFileError(f"Непредвиденная ошибка при загрузке: {e}")
 
     def add(self, *args, **kwargs):
-        data = super().add(*args, **kwargs)
-        self._save_if_needed()
-        return data
+        res = self.table.add(*args, **kwargs)
+        self._save()
+        return res
 
     def update(self, *args, **kwargs):
-        data = super().update(*args, **kwargs)
-        self._save_if_needed()
-        return data
+        res = self.table.update(*args, **kwargs)
+        self._save()
+        return res
 
     def delete(self, *args, **kwargs):
-        data = super().delete(*args, **kwargs)
-        self._save_if_needed()
-        return data
+        res = self.table.delete(*args, **kwargs)
+        self._save()
+        return res
 
+    def select(self, *args, **kwargs):
+        return self.table.select(*args, **kwargs)
+
+    def get_header(self):
+        return self.table.get_header()
