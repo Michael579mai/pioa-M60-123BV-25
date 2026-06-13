@@ -1,5 +1,7 @@
-from src.db.backend.memory import StudentDB, StudentDBJSON, StudentDBCSV
 from pathlib import Path
+
+from src.db.backend.errors import TableValueError
+from src.db.backend.memory import StudentDB, StudentDBJSON
 
 
 class Tui:
@@ -10,154 +12,128 @@ class Tui:
     def _init_database(self) -> None:
         print("\n=== Инициализация базы данных ===")
         print("Выберите формат хранения:")
-        print("1. В памяти (без сохранения)")
-        print("2. JSON файл")
-        print("3. CSV файл")
+        print("1. В памяти (без сохранения на диск)")
+        print("2. JSON файл (с автоматическим сохранением)")
 
         while True:
-            choice = input().strip()
+            choice = input("\nВаш выбор (1-2): ").strip()
+
             if choice == "1":
                 self.db = StudentDB()
-                print("База данных создана в памяти.")
+                print("✓ База данных создана в памяти")
                 break
+
             elif choice == "2":
                 filename = input("Имя JSON файла (Enter для 'students.json'): ").strip()
                 filename = filename if filename else "students.json"
-                self.db = StudentDBJSON(filename)
-                print(f"База данных подключена к файлу: {filename}")
+
+                if not filename.endswith('.json'):
+                    filename += '.json'
+
+                try:
+                    self.db = StudentDBJSON(filename)
+                    print(f"✓ База данных подключена к файлу: {filename}")
+
+                    records = self.db.select()
+                    if records:
+                        print(f"✓ Загружено записей: {len(records)}")
+                    else:
+                        print("ℹ Файл пуст или создан новый")
+                except Exception as e:
+                    print(f"✗ Ошибка при открытии файла: {e}")
+                    print("Создаю базу данных в памяти...")
+                    self.db = StudentDB()
                 break
-            elif choice == "3":
-                filename = input("Имя CSV файла (Enter для 'students.csv'): ").strip()
-                filename = filename if filename else "students.csv"
-                self.db = StudentDBCSV(filename)
-                print(f"База данных подключена к файлу: {filename}")
-                break
+
             else:
-                print("Ошибка: выберите 1, 2 или 3.")
+                print("✗ Ошибка: выберите 1 или 2")
 
     def _print_menu(self) -> None:
-        print("\n=== База студентов ===")
-        if isinstance(self.db, (StudentDBJSON, StudentDBCSV)):
-            print(f"Файл: {self.db._filepath.name}")
+        print("\n" + "=" * 50)
+        print("=== База данных студентов ===")
+        if isinstance(self.db, StudentDBJSON):
+            print(f"📁 Файл: {self.db.path.name}")
+            print(f"📂 Путь: {self.db.path.absolute()}")
+        else:
+            print("📁 Режим: в памяти")
+        print("=" * 50)
         print("1. Добавить запись")
         print("2. Показать все записи")
         print("3. Найти записи")
         print("4. Обновить записи")
         print("5. Удалить записи")
-        print("6. Экспорт в другой формат")
         print("0. Выход")
+        print("=" * 50)
 
     def _read_int(self, prompt: str) -> int:
         while True:
-            raw = input(prompt).strip()
             try:
-                return int(raw)
+                return int(input(prompt).strip())
             except ValueError:
-                print("Ошибка: введите целое число.")
+                print("✗ Ошибка: введите целое число")
 
     def _read_optional_int(self, prompt: str) -> int | None:
         while True:
             raw = input(prompt).strip()
-            if raw == "":
+            if not raw:
                 return None
             try:
                 return int(raw)
             except ValueError:
-                print("Ошибка: введите целое число или оставьте поле пустым.")
+                print("✗ Ошибка: введите целое число или оставьте поле пустым")
 
-    def _print_records(self, records: list[tuple[int, str, str, int, str]]) -> None:
+    def _print_records(self, records: list) -> None:
         if not records:
-            print("Записи не найдены.")
+            print("\nЗаписи не найдены")
             return
 
-        print("\n" + "=" * 80)
-        print(f"{'ID':<6} {'Имя':<20} {'Фамилия':<20} {'Возраст':<10} {'Пол':<10}")
-        print("-" * 80)
+        header = f"{'ID':<6} {'Имя':<20} {'Фамилия':<20} {'Возраст':<10} {'Пол':<10}"
+        separator = "-" * len(header)
+
+        print(f"\n{separator}")
+        print(header)
+        print(separator)
+
         for r in records:
             print(f"{r[0]:<6} {r[1]:<20} {r[2]:<20} {r[3]:<10} {r[4]:<10}")
+
+        print(separator)
         print(f"Всего записей: {len(records)}")
 
-    def _save_to_file(self) -> None:
-        if isinstance(self.db, (StudentDBJSON, StudentDBCSV)):
-            try:
-                self.db._save_if_needed()
-                print(f"Данные успешно сохранены в файл: {self.db._filepath.name}")
-            except Exception as e:
-                print(f"Ошибка при сохранении: {e}")
-        else:
-            print("Функция сохранения доступна только для JSON/CSV форматов.")
-            print("Экспортируйте данные в файл через опцию '7. Экспорт в другой формат'")
-
-    def _export_data(self) -> None:
-        if not self.db.select():
-            print("База данных пуста. Нечего экспортировать.")
-            return
-
-        print("\nЭкспорт данных:")
-        print("1. Экспорт в JSON")
-        print("2. Экспорт в CSV")
-        print("0. Отмена")
-
-        choice = input("Выберите формат: ").strip()
-
-        if choice not in ["1", "2"]:
-            print("Экспорт отменён.")
-            return
-
-        filename = input("Введите имя файла для экспорта: ").strip()
-        if not filename:
-            print("Имя файла не может быть пустым.")
-            return
-
-        try:
-            if choice == "1":
-                temp_db = StudentDBJSON(filename)
-            else:
-                temp_db = StudentDBCSV(filename)
-
-            for row in self.db.select():
-                temp_db.add(*row)
-
-            filepath = Path(filename).absolute()
-            print(f"Данные успешно экспортированы в файл: {filepath}")
-        except Exception as e:
-            print(f"Ошибка при экспорте: {e}")
-
     def _add(self) -> None:
-        print("\nДобавление записи")
-        sid = self._read_int("id: ")
-        fname = input("first_name: ").strip()
-        sname = input("second_name: ").strip()
-        age = self._read_int("age: ")
-        sex = input("sex: ").strip()
+        print("\n=== Добавление записи ===")
 
         try:
-            rec = self.db.add(sid, fname, sname, age, sex)
-            print(f"Запись добавлена: {rec}")
+            sid = self._read_int("ID студента: ")
+            fname = input("Имя: ").strip()
+            sname = input("Фамилия: ").strip()
+            age = self._read_int("Возраст: ")
+            sex = input("Пол: ").strip()
 
-            if isinstance(self.db, (StudentDBJSON, StudentDBCSV)):
-                save = input("Сохранить изменения в файл? (y/n): ").strip().lower()
-                if save == 'y':
-                    self._save_to_file()
-        except ValueError as e:
-            print(f"Ошибка: {e}")
+            rec = self.db.add(sid, fname, sname, age, sex)
+            print(f"\n✓ Запись добавлена: {rec}")
+
+        except TableValueError as e:
+            print(f"✗ Ошибка: {e}")
 
     def _show_all(self) -> None:
-        print("\nСписок записей")
+        print("\n=== Все записи ===")
         records = self.db.select()
         if records:
             records_sorted = sorted(records, key=lambda x: x[0])
             self._print_records(records_sorted)
         else:
-            print("База данных пуста.")
+            print("База данных пуста")
 
     def _find(self) -> None:
-        print("\nПоиск (Enter – пропустить поле)")
-        sid = self._read_optional_int("id: ")
-        fname = input("first_name: ").strip() or None
-        sname = input("second_name: ").strip() or None
-        age = self._read_optional_int("age: ")
-        sex = input("sex: ").strip() or None
+        print("\n=== Поиск записей ===")
+        print("(оставьте поле пустым чтобы пропустить)")
+
+        sid = self._read_optional_int("ID студента: ")
+        fname = input("Имя: ").strip() or None
+        sname = input("Фамилия: ").strip() or None
+        age = self._read_optional_int("Возраст: ")
+        sex = input("Пол: ").strip() or None
 
         records = self.db.select(
             student_id=sid,
@@ -169,13 +145,15 @@ class Tui:
         self._print_records(records)
 
     def _update(self) -> None:
-        print("\nОбновление по фильтру")
-        print("Введите условия поиска (Enter – пропустить):")
-        sid = self._read_optional_int("id: ")
-        fname = input("first_name: ").strip() or None
-        sname = input("second_name: ").strip() or None
-        age = self._read_optional_int("age: ")
-        sex = input("sex: ").strip() or None
+        print("\n=== Обновление записей ===")
+        print("Шаг 1: Укажите критерии для поиска записей")
+        print("(оставьте поле пустым чтобы пропустить)")
+
+        sid = self._read_optional_int("ID студента: ")
+        fname = input("Имя: ").strip() or None
+        sname = input("Фамилия: ").strip() or None
+        age = self._read_optional_int("Возраст: ")
+        sex = input("Пол: ").strip() or None
 
         found = self.db.select(
             student_id=sid,
@@ -186,7 +164,7 @@ class Tui:
         )
 
         if not found:
-            print("Записи по заданному фильтру не найдены.")
+            print("\n✗ Записи по заданным критериям не найдены")
             return
 
         print(f"\nНайдено записей для обновления: {len(found)}")
@@ -194,14 +172,16 @@ class Tui:
 
         confirm = input("\nПродолжить обновление? (y/n): ").strip().lower()
         if confirm != 'y':
-            print("Обновление отменено.")
+            print("Обновление отменено")
             return
 
-        print("\nНовые значения (Enter – не менять):")
-        new_fname = input("first_name: ").strip() or None
-        new_sname = input("second_name: ").strip() or None
-        new_age = self._read_optional_int("age: ")
-        new_sex = input("sex: ").strip() or None
+        print("\nШаг 2: Укажите новые значения")
+        print("(оставьте поле пустым чтобы не менять)")
+
+        new_fname = input("Новое имя: ").strip() or None
+        new_sname = input("Новая фамилия: ").strip() or None
+        new_age = self._read_optional_int("Новый возраст: ")
+        new_sex = input("Новый пол: ").strip() or None
 
         try:
             updated = self.db.update(
@@ -215,25 +195,22 @@ class Tui:
                 new_age=new_age,
                 new_sex=new_sex,
             )
-            print(f"\nОбновлено записей: {len(updated)}")
-            print("Обновлённые записи:")
+            print(f"\n✓ Обновлено записей: {len(updated)}")
             self._print_records(updated)
 
-            if isinstance(self.db, (StudentDBJSON, StudentDBCSV)):
-                save = input("\nСохранить изменения в файл? (y/n): ").strip().lower()
-                if save == 'y':
-                    self._save_to_file()
-        except ValueError as e:
-            print(f"Ошибка: {e}")
+        except Exception as e:
+            print(f"✗ Ошибка при обновлении: {e}")
 
     def _delete(self) -> None:
-        print("\nУдаление по фильтру")
-        print("Введите условия поиска (Enter – пропустить):")
-        sid = self._read_optional_int("id: ")
-        fname = input("first_name: ").strip() or None
-        sname = input("second_name: ").strip() or None
-        age = self._read_optional_int("age: ")
-        sex = input("sex: ").strip() or None
+        print("\n=== Удаление записей ===")
+        print("Укажите критерии для поиска записей")
+        print("(оставьте поле пустым чтобы пропустить)")
+
+        sid = self._read_optional_int("ID студента: ")
+        fname = input("Имя: ").strip() or None
+        sname = input("Фамилия: ").strip() or None
+        age = self._read_optional_int("Возраст: ")
+        sex = input("Пол: ").strip() or None
 
         found = self.db.select(
             student_id=sid,
@@ -244,15 +221,15 @@ class Tui:
         )
 
         if not found:
-            print("Записи по заданному фильтру не найдены.")
+            print("\n✗ Записи по заданным критериям не найдены")
             return
 
         print(f"\nНайдено записей для удаления: {len(found)}")
         self._print_records(found)
 
-        confirm = input("\nПодтвердите удаление (y/n): ").strip().lower()
+        confirm = input("\n⚠ Подтвердите удаление (y/n): ").strip().lower()
         if confirm != 'y':
-            print("Удаление отменено.")
+            print("Удаление отменено")
             return
 
         try:
@@ -264,23 +241,20 @@ class Tui:
                 sex=sex,
             )
             if deleted:
-                print(f"\nУдалено записей: {len(deleted)}")
-                print("Удалённые записи:")
+                print(f"\n✓ Удалено записей: {len(deleted)}")
                 self._print_records(deleted)
 
-                if isinstance(self.db, (StudentDBJSON, StudentDBCSV)):
-                    save = input("\nСохранить изменения в файл? (y/n): ").strip().lower()
-                    if save == 'y':
-                        self._save_to_file()
-        except ValueError as e:
-            print(f"Ошибка: {e}")
+        except Exception as e:
+            print(f"✗ Ошибка при удалении: {e}")
 
     def run(self) -> None:
-        print("=== Система управления базой данных студентов ===")
+        print("\n" + "=" * 50)
+        print("Система управления базой данных студентов")
+        print("=" * 50)
 
         while True:
             self._print_menu()
-            action = input("\nВыберите действие: ").strip()
+            action = input("\nВыберите действие (0-6): ").strip()
 
             if action == "1":
                 self._add()
@@ -292,15 +266,10 @@ class Tui:
                 self._update()
             elif action == "5":
                 self._delete()
-            elif action == "6":
-                self._export_data()
             elif action == "0":
-                print("Выход из программы.")
+                print("\nДо свидания!")
                 break
             else:
-                print("Неизвестная команда. Повторите ввод.")
+                print("✗ Неизвестная команда. Повторите ввод")
 
-
-if __name__ == "__main__":
-    app = Tui()
-    app.run()
+            input("\nНажмите Enter для продолжения...")
