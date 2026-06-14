@@ -1,6 +1,15 @@
-type StudentRecord = tuple[int, str, str, int, str]
+import json
+from pathlib import Path
 
-class StudentDB:
+from src.db.backend.errors import (
+    TableValueError,
+    TableIncorrectJsonError,
+    TableFileError,
+)
+from src.db.backend.base import BaseStudentDB, StudentRecord
+
+
+class StudentDB(BaseStudentDB):
 
     def __init__(self) -> None:
         self._students: list[StudentRecord] = []
@@ -8,9 +17,12 @@ class StudentDB:
     def add(self, student_id: int, first_name: str, second_name: str,
             age: int, sex: str) -> StudentRecord:
         if age < 0:
-            raise ValueError("Поле age не может быть отрицательным.")
+            raise TableValueError("Поле age не может быть отрицательным.")
         if any(rec[0] == student_id for rec in self._students):
-            raise ValueError(f"Запись с id={student_id} уже существует.")
+            raise TableValueError(f"Запись с id={student_id} уже существует.")
+        if (first_name is None or second_name is None
+                or first_name.strip() == "" or second_name.strip() == ""):
+            raise TableValueError('поля не могут быть пустыми')
 
         new_rec: StudentRecord = (
             student_id,
@@ -72,6 +84,10 @@ class StudentDB:
             if sex is not None and rec[4] != sex:
                 continue
 
+            if new_age is not None:
+                if new_age < 0:
+                    raise TableValueError('Возраст не может быть отрицательным')
+
             new_rec = (
                 rec[0],
                 new_first_name if new_first_name is not None else rec[1],
@@ -83,7 +99,7 @@ class StudentDB:
             updated.append(new_rec)
 
         if not updated:
-            raise ValueError("Нет записей, соответствующих фильтру.")
+            raise TableValueError("Нет записей, соответствующих фильтру.")
         return updated
 
     def delete(self,
@@ -94,7 +110,7 @@ class StudentDB:
                sex: str | None = None,
                ) -> list[StudentRecord] | None:
 
-        if not any((student_id, first_name, second_name, age, sex)):
+        if all([col is None for col in (student_id, first_name, second_name, age, sex)]):
             return None
 
         deleted = []
@@ -119,5 +135,10 @@ class StudentDB:
 
             deleted.append(self._students.pop(i))
         if not deleted:
-            raise ValueError("Нет записей, соответствующих фильтру.")
+            raise TableValueError("Нет записей, соответствующих фильтру.")
         return deleted
+
+    def get_header(self):
+        return ['student_id', 'first_name', 'second_name', 'age', 'sex']
+
+
