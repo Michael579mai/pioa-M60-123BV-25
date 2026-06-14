@@ -1,7 +1,6 @@
-from pathlib import Path
-
 from src.db.backend.errors import TableValueError
-from src.db.backend.memory import StudentDB, StudentDBJSON
+from src.db.backend.memory import StudentDB
+from src.db.backend.json_file import StudentDBJSON
 
 
 class Tui:

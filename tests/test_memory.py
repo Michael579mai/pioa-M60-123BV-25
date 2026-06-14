@@ -2,9 +2,10 @@ import json
 import unittest
 import tempfile
 import os
-from pathlib import Path
 from src.db.backend.errors import TableValueError, TableIncorrectJsonError, TableFileError
-from src.db.backend.memory import StudentDB, StudentDBJSON
+from src.db.backend.memory import StudentDB
+from src.db.backend.json_file import StudentDBJSON
+
 
 
 class TestStudentDB(unittest.TestCase):
@@ -173,12 +174,12 @@ class TestStudentDBJSON(unittest.TestCase):
         with open(self.temp_path, 'w') as f:
             f.write("{это не json")
 
-        with self.assertRaises(TableFileError):
+        with self.assertRaises(TableIncorrectJsonError):
             StudentDBJSON(self.temp_path)
 
     def test_load_wrong_structure(self):
         with open(self.temp_path, 'w') as f:
             json.dump({"wrong": "structure"}, f)
 
-        with self.assertRaises(TableFileError):
+        with self.assertRaises(TableIncorrectJsonError):
             StudentDBJSON(self.temp_path)
