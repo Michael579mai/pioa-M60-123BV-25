@@ -4,9 +4,6 @@ class TableValueError(Exception):
 class TableIncorrectJsonError(Exception):
     pass
 
-class TableIncorrectCSVError(Exception):
-    pass
-
 class TableFilterError(Exception):
     pass
 

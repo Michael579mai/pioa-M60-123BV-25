@@ -1,4 +1,3 @@
-import csv
 import json
 from pathlib import Path
 
@@ -178,8 +177,6 @@ class StudentDBJSON(BaseStudentDB):
             with open(self.path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
 
-
-
             if not isinstance(data, dict) or "header" not in data or "data" not in data:
                 raise TableIncorrectJsonError("Некорректная структура JSON файла")
 
@@ -188,26 +185,8 @@ class StudentDBJSON(BaseStudentDB):
                 raise TableIncorrectJsonError(
                     f"Несоответствие заголовков. Ожидался: {expected_header}, получен: {data['header']}"
                 )
-
-            for i, record in enumerate(data["data"]):
-                student_id, first_name, second_name, age, sex = record
-
-                if not isinstance(student_id, int):
-                    raise TableIncorrectJsonError(f"Запись {i}: student_id должен быть целым числом")
-                if not isinstance(first_name, str) or not first_name:
-                    raise TableIncorrectJsonError(f"Запись {i}: first_name не может быть пустым")
-                if not isinstance(second_name, str) or not second_name:
-                    raise TableIncorrectJsonError(f"Запись {i}: second_name не может быть пустым")
-                if not isinstance(age, int):
-                    raise TableIncorrectJsonError(f"Запись {i}: age должен быть целым числом")
-                if age < 0:
-                    raise TableIncorrectJsonError(f"Запись {i}: age не может быть отрицательным")
-                if not isinstance(sex, int) or not sex:
-                    raise TableIncorrectJsonError(f"Запись {i}: sex не может быть пустым")
-
             for record in data["data"]:
                 self.table.add(*record)
-
         except json.JSONDecodeError as e:
             raise TableIncorrectJsonError(f"Ошибка парсинга JSON файла: {e}")
         except (IOError, OSError) as e:
